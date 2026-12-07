@@ -1,0 +1,151 @@
+name: FATIRA v6 Pro - Android APK, Windows EXE ve iOS Web PWA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build_android_apk:
+    name: FATIRA Android APK Olustur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: FATIRA APK Derle
+        shell: bash
+        run: |
+          DIR=$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")
+          cd "$DIR"
+          flutter create --platforms=android --org com.fatira.app --project-name fatira .
+          python3 - << 'PY'
+          import pathlib
+          mf = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if mf.exists():
+              mt = mf.read_text()
+              mt = mt.replace('android:label="fatira"', 'android:label="FATIRA"')
+              if 'android.permission.INTERNET' not in mt:
+                  mt = mt.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+              mf.write_text(mt)
+          kts = pathlib.Path("android/app/build.gradle.kts")
+          grv = pathlib.Path("android/app/build.gradle")
+          if kts.exists():
+              t = kts.read_text()
+              if "isCoreLibraryDesugaringEnabled" not in t:
+                  t = t.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+                  t += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+                  kts.write_text(t)
+          elif grv.exists():
+              t = grv.read_text()
+              if "coreLibraryDesugaringEnabled" not in t:
+                  t = t.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+                  t += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n}\n'
+                  grv.write_text(t)
+          PY
+          flutter pub get
+          dart run flutter_launcher_icons
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "${{ github.workspace }}/FATIRA.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FATIRA-Android-APK
+          path: FATIRA.apk
+
+  build_windows_exe:
+    name: FATIRA Windows EXE Olustur
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: FATIRA Windows EXE Derle
+        shell: pwsh
+        run: |
+          $pub = Get-ChildItem -Recurse -Depth 3 -Filter pubspec.yaml | Select-Object -First 1
+          Set-Location $pub.DirectoryName
+          flutter create --platforms=windows --org com.fatira.app --project-name fatira .
+          Copy-Item -Force "assets\icon\app_icon.ico" "windows\runner\resources\app_icon.ico"
+          (Get-Content "windows\runner\main.cpp") -replace 'L"fatira"', 'L"FATIRA"' | Set-Content "windows\runner\main.cpp"
+          (Get-Content "windows\runner\Runner.rc") -replace '"fatira"', '"FATIRA"' | Set-Content "windows\runner\Runner.rc"
+          flutter pub get
+          flutter build windows --release
+          Copy-Item -Recurse -Force "build\windows\x64\runner\Release" "${{ github.workspace }}\FATIRA_Windows"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FATIRA-Windows-EXE
+          path: FATIRA_Windows/
+
+  build_ios_web_pwa:
+    name: FATIRA iOS Web PWA Yayinla
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: FATIRA Web PWA Derle
+        shell: bash
+        run: |
+          DIR=$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")
+          cd "$DIR"
+          flutter create --platforms=web --org com.fatira.app --project-name fatira .
+          python3 - << 'PY'
+          import json, pathlib, shutil
+          # iPhone Ana Ekran (PWA) ayarlari
+          idx = pathlib.Path("web/index.html")
+          if idx.exists():
+              t = idx.read_text(encoding="utf-8")
+              t = t.replace("<title>fatira</title>", "<title>FATIRA</title>")
+              t = t.replace('content="fatira"', 'content="FATIRA"')
+              t = t.replace('content="black"', 'content="black-translucent"')
+              idx.write_text(t, encoding="utf-8")
+          mf = pathlib.Path("web/manifest.json")
+          if mf.exists():
+              data = json.loads(mf.read_text(encoding="utf-8"))
+              data["name"] = "FATIRA"
+              data["short_name"] = "FATIRA"
+              data["background_color"] = "#090F1E"
+              data["theme_color"] = "#090F1E"
+              data["display"] = "standalone"
+              mf.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+          icon_src = pathlib.Path("assets/icon/fatira_icon.png")
+          if icon_src.exists():
+              for target in [
+                  "web/favicon.png",
+                  "web/icons/Icon-192.png",
+                  "web/icons/Icon-512.png",
+                  "web/icons/Icon-maskable-192.png",
+                  "web/icons/Icon-maskable-512.png",
+              ]:
+                  p = pathlib.Path(target)
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(icon_src, p)
+          PY
+          flutter pub get
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+          cp -r build/web "${{ github.workspace }}/FATIRA_Web_PWA"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: FATIRA_Web_PWA
+      - id: deployment
+        uses: actions/deploy-pages@v4
