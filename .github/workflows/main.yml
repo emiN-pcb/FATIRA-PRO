@@ -32,7 +32,7 @@ jobs:
         run: |
           DIR=$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")
           cd "$DIR"
-          sed -i 's/file_picker:.*/file_picker: any/' pubspec.yaml
+          sed -i 's/file_picker:.*/file_picker: 10.3.8/' pubspec.yaml
           flutter create --platforms=android --org com.fatira.app --project-name fatira .
           python3 - << 'PY'
           import pathlib
@@ -84,7 +84,7 @@ jobs:
         run: |
           $pub = Get-ChildItem -Recurse -Depth 3 -Filter pubspec.yaml | Select-Object -First 1
           Set-Location $pub.DirectoryName
-          (Get-Content "pubspec.yaml") -replace 'file_picker:.*', 'file_picker: any' | Set-Content "pubspec.yaml"
+          (Get-Content "pubspec.yaml") -replace 'file_picker:.*', 'file_picker: 10.3.8' | Set-Content "pubspec.yaml"
           flutter create --platforms=windows --org com.fatira.app --project-name fatira .
           Copy-Item -Force "assets\icon\app_icon.ico" "windows\runner\resources\app_icon.ico"
           (Get-Content "windows\runner\main.cpp") -replace 'L"fatira"', 'L"FATIRA"' | Set-Content "windows\runner\main.cpp"
@@ -110,7 +110,7 @@ jobs:
         run: |
           DIR=$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")
           cd "$DIR"
-          sed -i 's/file_picker:.*/file_picker: any/' pubspec.yaml
+          sed -i 's/file_picker:.*/file_picker: 10.3.8/' pubspec.yaml
           flutter create --platforms=web --org com.fatira.app --project-name fatira .
           python3 - << 'PY'
           import json, pathlib, shutil
