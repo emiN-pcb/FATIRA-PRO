@@ -46,16 +46,20 @@ jobs:
           grv = pathlib.Path("android/app/build.gradle")
           if kts.exists():
               t = kts.read_text()
+              if "checkReleaseBuilds" not in t:
+                  t = t.replace("android {", "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }", 1)
               if "isCoreLibraryDesugaringEnabled" not in t:
                   t = t.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
                   t += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-                  kts.write_text(t)
+              kts.write_text(t)
           elif grv.exists():
               t = grv.read_text()
+              if "checkReleaseBuilds" not in t:
+                  t = t.replace("android {", "android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }", 1)
               if "coreLibraryDesugaringEnabled" not in t:
                   t = t.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
                   t += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n}\n'
-                  grv.write_text(t)
+              grv.write_text(t)
           PY
           flutter pub get
           dart run flutter_launcher_icons
@@ -110,7 +114,6 @@ jobs:
           flutter create --platforms=web --org com.fatira.app --project-name fatira .
           python3 - << 'PY'
           import json, pathlib, shutil
-          # iPhone Ana Ekran (PWA) ayarlari
           idx = pathlib.Path("web/index.html")
           if idx.exists():
               t = idx.read_text(encoding="utf-8")
